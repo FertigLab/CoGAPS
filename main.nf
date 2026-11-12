@@ -137,8 +137,10 @@ process COGAPS_ADATA2DGC {
               i <- hdf5r::readDataSet(f[["X/indices"]]);
               p <- hdf5r::readDataSet(f[["X/indptr"]]);
               x <- hdf5r::readDataSet(f[["X/data"]]);
-              var <- hdf5r::readDataSet(f[["var/_index"]]);
-              obs <- hdf5r::readDataSet(f[["obs/_index"]]);
+              var_index <- hdf5r::h5attr(f[["var"]], "_index");
+              obs_index <- hdf5r::h5attr(f[["obs"]], "_index");
+              var <- hdf5r::readDataSet(f[[paste0("var/", var_index)]]);
+              obs <- hdf5r::readDataSet(f[[paste0("obs/", obs_index)]]);
 
               message("Got", enctype, " ", length(var), "x", length(obs));
 
