@@ -211,16 +211,16 @@ process COGAPS_PREPROCESS {
       #sparsity is
       message("sparsity: ", sum(sparse==0)/ (nrow(sparse)*ncol(sparse)));
 
-      #drop rows with > 95% zero counts
-      message("filtering rows with >95% zeros");
+      #drop rows with high zero counts
+      message("dropping rows with <", ${params.min_nnz_in_rows}, " non-zero entries");
       nz <- rowSums(sparse != 0);
-      sparse <- sparse[nz > 0.05 * ncol(sparse),];
+      sparse <- sparse[nz >= ${params.min_nnz_in_rows},];
       message("filtered to ", nrow(sparse), " columns of ", length(nz));
 
-      #drop columns with > 95% zero counts
-      message("filtering columns with >95% zeros");
+      #drop columns with high zero counts
+      message("dropping columns with <", ${params.min_nnz_in_cols}, " non-zero entries");
       nz <- colSums(sparse != 0);
-      sparse <- sparse[,nz > 0.05 * nrow(sparse)];
+      sparse <- sparse[,nz >= ${params.min_nnz_in_cols}];
       message("filtered to ", ncol(sparse), " rows of ", length(nz));
 
       #resulting sparsity is
