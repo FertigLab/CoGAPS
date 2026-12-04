@@ -5,7 +5,7 @@ process COGAPS {
   container params.container
 
   input:
-    tuple val(meta), path(dgCMatrix), val(cparams)
+    tuple val(meta), path(data_files), val(cparams)
 
   output:
     tuple val(meta), path("${prefix}/cogapsResult.rds"), emit: cogapsResult
@@ -15,13 +15,28 @@ process COGAPS {
   script:
   mode = [cparams.sparse, cparams.distributed, cparams.nsets,
           cparams.nthreads, cparams.asynchronous_updates].join('').md5().substring(0,6)
+  if (params.convert_to_mtx.toString().toLowerCase() == 'true')
+    mode = [mode, 'mtx'].join('').md5().substring(0,6)
   prefix = task.ext.prefix ?: "${meta.id}/${cparams.niterations}-${cparams.npatterns}-${mode}"
   all_params = groovy.json.JsonOutput.toJson(cparams)
   """
   mkdir -p "${prefix}"
   Rscript -e 'library("CoGAPS");
-      sparse <- readRDS("$dgCMatrix");
-      data <- as.matrix(sparse);
+      input_file <- "${data_files[0]}";
+      input_format <- tools::file_ext(input_file);
+      if (input_format == "rds") {
+        sparse <- readRDS(input_file);
+        data <- as.matrix(sparse);
+        dim_names <- NULL;
+      } else if (input_format == "mtx") {
+        data <- input_file;
+        input_dir <- dirname(input_file);
+        dim_names <- list(
+          readLines(file.path(input_dir, "genes.txt"), encoding="UTF-8"),
+          readLines(file.path(input_dir, "barcodes.txt"), encoding="UTF-8"));
+      } else {
+        stop("Unsupported CoGAPS input file: ", input_file);
+      };
       #avoid errors with distributed params
       dist_param <- NULL;
       if(!("$cparams.distributed"=="null")){
@@ -31,6 +46,10 @@ process COGAPS {
                              nPatterns = $cparams.npatterns,
                              sparseOptimization = as.logical($cparams.sparse),
                              distributed=dist_param);
+      if (!is.null(dim_names)) {
+        if (!is.null(dim_names[[1]])) params <- setParam(params, "geneNames", dim_names[[1]]);
+        if (!is.null(dim_names[[2]])) params <- setParam(params, "sampleNames", dim_names[[2]]);
+      };
       if (!(is.null(dist_param))){
         nsets <- $cparams.nsets;
         allow_cpus <- as.numeric($task.cpus);
@@ -54,16 +73,20 @@ process COGAPS {
         R: \$(Rscript -e 'print(packageVersion("base"))' | awk '{print \$2}')
   END_VERSIONS
 
-  echo "${all_params}" > "${prefix}/params.yml"
+  echo '${all_params}' > "${prefix}/params.yml"
   """
 
   stub:
   mode = [cparams.sparse, cparams.distributed, cparams.nsets,
           cparams.nthreads, cparams.asynchronous_updates].join('').md5().substring(0,6)
+  if (params.convert_to_mtx.toString().toLowerCase() == 'true')
+    mode = [mode, 'mtx'].join('').md5().substring(0,6)
   prefix = task.ext.prefix ?: "${meta.id}/${cparams.niterations}-${cparams.npatterns}-${mode}"
+  all_params = groovy.json.JsonOutput.toJson(cparams)
   """
-  mkdir "${prefix}"
+  mkdir -p "${prefix}"
   touch "${prefix}/cogapsResult.rds"
+  echo '${all_params}' > "${prefix}/params.yml"
   cat <<-END_VERSIONS > versions.yml
     "${task.process}":
         CoGAPS: \$(Rscript -e 'print(packageVersion("CoGAPS"))' | awk '{print \$2}')
@@ -71,6 +94,40 @@ process COGAPS {
   END_VERSIONS
   """
 
+}
+
+process COGAPS_RDS2MTX {
+  tag "$meta.id"
+  label 'process_medium'
+  container params.container
+
+  input:
+    tuple val(meta), path(data)
+    path converter
+
+  output:
+    tuple val(meta), path("${prefix}/data.mtx"), path("${prefix}/genes.txt"), path("${prefix}/barcodes.txt"), emit: mtx
+    path "versions.yml", emit: versions
+
+  script:
+  prefix = task.ext.prefix ?: "${meta.id}"
+  """
+  mkdir -p "${prefix}"
+  Rscript "$converter" "$data" "${prefix}/data.mtx" "${prefix}/genes.txt" "${prefix}/barcodes.txt"
+
+  cat <<-END_VERSIONS > versions.yml
+    "${task.process}":
+        Matrix: \$(Rscript -e 'print(packageVersion("Matrix"))' | awk '{print \$2}')
+        R: \$(Rscript -e 'print(packageVersion("base"))' | awk '{print \$2}')
+  END_VERSIONS
+  """
+
+  stub:
+  prefix = task.ext.prefix ?: "${meta.id}"
+  """
+  mkdir -p "${prefix}"
+  touch "${prefix}/data.mtx" "${prefix}/genes.txt" "${prefix}/barcodes.txt" versions.yml
+  """
 }
 
 process COGAPS_TENX2DGC {
@@ -258,6 +315,10 @@ process COGAPS_PREPROCESS {
 
 //example workflow
 workflow {
+  def convertToMtx = params.convert_to_mtx.toString().toLowerCase()
+  if (!(convertToMtx in ['true', 'false']))
+    error "convert_to_mtx must be true or false"
+
   //example channel with data folders, for example
   ch_adata = channel.fromPath("${params.input}/**.h5ad")
     .map {it -> tuple([id:it.getName().replace('.', '-')], it)}
@@ -301,8 +362,15 @@ workflow {
   COGAPS_PREPROCESS(ch_preprocess)
 
   // ch_cogaps_input of converted adatas and rdses
-  ch_input = COGAPS_PREPROCESS.out.dgCMatrix
-    .map {it -> tuple(it[0], it[1]) }
+  if (convertToMtx == 'true') {
+    COGAPS_RDS2MTX(COGAPS_PREPROCESS.out.dgCMatrix,
+      file("${projectDir}/inst/scripts/rdsToMtx.R"))
+    ch_input = COGAPS_RDS2MTX.out.mtx
+      .map { meta, data, genes, barcodes -> tuple(meta, [data, genes, barcodes]) }
+  } else {
+    ch_input = COGAPS_PREPROCESS.out.dgCMatrix
+      .map { meta, data -> tuple(meta, [data]) }
+  }
 
   // combine the two channels as input to CoGAPS
   ch_input = ch_input.combine(ch_cparams)
