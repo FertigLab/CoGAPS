@@ -31,3 +31,5 @@ jobs:
           sudo mv nf-test /usr/local/bin/
       - name: Run nf-test
         run: nf-test test --ci
+      - name: Compare pipeline results with and without MTX conversion
+        run: bash tests/nextflow/test_equivalence.sh "$RUNNER_TEMP/cogaps-equivalence"

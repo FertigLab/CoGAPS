@@ -81,3 +81,7 @@ To run the end-to-end GIST pipeline tests with Docker, install nf-test and run
 uses the default `ghcr.io/fertiglab/cogaps:master` image; it does not build the
 current checkout's CoGAPS package. Use `nf-test test --ci --profile test_local`
 to run with locally installed R dependencies instead of containers.
+To compare complete pipeline results between the RDS and MTX routes using the
+same Docker image, run `bash tests/nextflow/test_equivalence.sh <empty-output-directory>`.
+This compares result matrices, their names, and sampler diagnostics for both
+GIST fixtures; timing and input-path metadata are excluded.
