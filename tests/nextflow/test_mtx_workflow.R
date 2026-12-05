@@ -1,16 +1,29 @@
+library(testthat)
+library(CoGAPS)
+
+workflow <- normalizePath("rds2mtx.nf", mustWork=TRUE)
+config <- normalizePath("rds2mtx.config", mustWork=TRUE)
+
 convertToMtx <- function(data, directory)
 {
-    input <- file.path(directory, "input.rds")
-    mtx <- file.path(directory, "data.mtx")
-    genes <- file.path(directory, "genes.txt")
-    barcodes <- file.path(directory, "barcodes.txt")
-    saveRDS(data, input)
-    script <- system.file("scripts/rdsToMtx.R", package="CoGAPS")
-    output <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
-        shQuote(c(script, input, mtx, genes, barcodes)), stdout=TRUE, stderr=TRUE))
+    runDir <- tempfile(tmpdir=directory)
+    dir.create(runDir)
+    inputDir <- file.path(runDir, "input")
+    outputDir <- file.path(runDir, "output")
+    dir.create(inputDir)
+    saveRDS(data, file.path(inputDir, "fixture.rds"))
+    oldDir <- setwd(runDir)
+    on.exit(setwd(oldDir))
+    output <- suppressWarnings(system2("nextflow", c("run", shQuote(workflow),
+        "-c", shQuote(config), "--input", shQuote(inputDir),
+        "--outdir", shQuote(outputDir), "-ansi-log", "false"),
+        stdout=TRUE, stderr=TRUE))
     status <- attr(output, "status")
     if (!is.null(status) && status != 0)
         stop(paste(output, collapse="\n"))
+    mtx <- file.path(outputDir, "fixture", "data.mtx")
+    genes <- file.path(outputDir, "fixture", "genes.txt")
+    barcodes <- file.path(outputDir, "fixture", "barcodes.txt")
     list(mtx=mtx, names=list(readLines(genes, encoding="UTF-8"),
         readLines(barcodes, encoding="UTF-8")))
 }

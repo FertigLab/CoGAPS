@@ -103,7 +103,6 @@ process COGAPS_RDS2MTX {
 
   input:
     tuple val(meta), path(data)
-    path converter
 
   output:
     tuple val(meta), path("${prefix}/data.mtx"), path("${prefix}/genes.txt"), path("${prefix}/barcodes.txt"), emit: mtx
@@ -113,7 +112,46 @@ process COGAPS_RDS2MTX {
   prefix = task.ext.prefix ?: "${meta.id}"
   """
   mkdir -p "${prefix}"
-  Rscript "$converter" "$data" "${prefix}/data.mtx" "${prefix}/genes.txt" "${prefix}/barcodes.txt"
+  Rscript - <<'RSCRIPT'
+  data <- readRDS("${data}")
+  if (!((is.matrix(data) && is.numeric(data)) ||
+        methods::is(data, "dMatrix") || methods::is(data, "iMatrix")))
+      stop("Input must be a numeric matrix or Matrix object")
+
+  dimNames <- list(rownames(data), colnames(data))
+  if (is.null(dimNames[[1]]))
+      dimNames[[1]] <- paste0("Gene_", seq_len(nrow(data)))
+  if (is.null(dimNames[[2]]))
+      dimNames[[2]] <- paste0("Sample_", seq_len(ncol(data)))
+  if (any(vapply(dimNames, function(names)
+      anyNA(names) || any(grepl("[\\r\\n]", names)), logical(1))))
+      stop("Gene and sample names must not contain NA or line breaks")
+  data <- methods::as(Matrix::Matrix(data, sparse=TRUE), "generalMatrix")
+  data <- methods::as(data, "dMatrix")
+  data <- methods::as(data, "CsparseMatrix")
+  if (any(!is.finite(data@x)) || any(data@x < 0))
+      stop("Input must contain only finite, non-negative values")
+
+  writeGeneralMtx <- function(data, path)
+  {
+      output <- file(path, open="wt")
+      on.exit(close(output))
+      writeLines("%%MatrixMarket matrix coordinate real general", output)
+      writeLines(sprintf("%d %d %d", nrow(data), ncol(data), length(data@x)), output)
+      for (col in seq_len(ncol(data))) {
+          start <- data@p[col] + 1L
+          end <- data@p[col + 1L]
+          if (start > end)
+              next
+          idx <- seq.int(start, end)
+          values <- gsub("e+", "e", sprintf("%.17g", data@x[idx]), fixed=TRUE)
+          writeLines(sprintf("%d %d %s", data@i[idx] + 1L, col, values), output)
+      }
+  }
+  writeGeneralMtx(data, "${prefix}/data.mtx")
+  writeLines(enc2utf8(dimNames[[1]]), "${prefix}/genes.txt", useBytes=TRUE)
+  writeLines(enc2utf8(dimNames[[2]]), "${prefix}/barcodes.txt", useBytes=TRUE)
+  RSCRIPT
 
   cat <<-END_VERSIONS > versions.yml
     "${task.process}":
@@ -363,8 +401,7 @@ workflow {
 
   // ch_cogaps_input of converted adatas and rdses
   if (convertToMtx == 'true') {
-    COGAPS_RDS2MTX(COGAPS_PREPROCESS.out.dgCMatrix,
-      file("${projectDir}/inst/scripts/rdsToMtx.R"))
+    COGAPS_RDS2MTX(COGAPS_PREPROCESS.out.dgCMatrix)
     ch_input = COGAPS_RDS2MTX.out.mtx
       .map { meta, data, genes, barcodes -> tuple(meta, [data, genes, barcodes]) }
   } else {

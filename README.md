@@ -67,3 +67,10 @@ when appropriate. Conversion adds its own time and memory costs, and
 distributed workers may read the file multiple times. The converter requires
 finite, non-negative numeric values. Matrix Market is a text format, so
 identical results are not guaranteed for every dataset.
+
+To run the RDS-to-MTX integration and seeded-equivalence tests locally, install
+CoGAPS, Matrix, testthat and Nextflow, then run from the repository root:
+
+```
+Rscript -e 'testthat::test_file("tests/nextflow/test_mtx_workflow.R", stop_on_failure=TRUE)'
+```
