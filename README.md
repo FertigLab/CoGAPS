@@ -1,6 +1,7 @@
 <img src="https://user-images.githubusercontent.com/25310425/169565420-56958b50-29a2-4032-afb3-08447577d074.png" width="150">
 
 [![R build status](https://github.com/FertigLab/CoGAPS/workflows/r-build-check/badge.svg)](https://github.com/FertigLab/CoGAPS/actions?workflow=r-build-check)
+[![nf-test](https://github.com/FertigLab/CoGAPS/actions/workflows/nf-test.yml/badge.svg?branch=nextflow)](https://github.com/FertigLab/CoGAPS/actions/workflows/nf-test.yml)
 
 # CoGAPS
 
@@ -74,3 +75,9 @@ CoGAPS, Matrix, testthat and Nextflow, then run from the repository root:
 ```
 Rscript -e 'testthat::test_file("tests/nextflow/test_mtx_workflow.R", stop_on_failure=TRUE)'
 ```
+
+To run the end-to-end GIST pipeline tests with Docker, install nf-test and run
+`nf-test test --ci`. The Docker profile, including the nf-test GitHub action,
+uses the default `ghcr.io/fertiglab/cogaps:master` image; it does not build the
+current checkout's CoGAPS package. Use `nf-test test --ci --profile test_local`
+to run with locally installed R dependencies instead of containers.

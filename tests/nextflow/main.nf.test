@@ -1,0 +1,73 @@
+nextflow_pipeline {
+    name "CoGAPS pipeline GIST inputs"
+    script "../../main.nf"
+    tag "pipeline"
+
+    test("Runs h5ad and RDS inputs with MTX conversion") {
+        when {
+            params {
+                input = "${projectDir}/tests/nextflow"
+                outdir = "output"
+                npatterns = "3"
+                niterations = 20
+                min_nnz_in_rows = 0
+                min_nnz_in_cols = 0
+                n_top_genes = 100
+                max_memory = "8.GB"
+                max_cpus = 2
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert workflow.trace.succeeded().size() == 7
+            for (id in ["gist-h5ad", "gist-rds"]) {
+                def dir = new File("${outputDir}/${id}")
+                assert new File(dir, "dgCMatrix.rds").length() > 0
+                def mtx = new File(dir, "data.mtx").readLines()
+                assert mtx.first() ==
+                    "%%MatrixMarket matrix coordinate real general"
+                assert mtx[1].tokenize().take(2) == ["100", "9"]
+                assert new File(dir, "genes.txt").readLines().size() == 100
+                assert new File(dir, "barcodes.txt").readLines().size() == 9
+                def results = dir.listFiles().findAll { it.isDirectory() && new File(it, "cogapsResult.rds").isFile() }
+                assert results.size() == 1
+                assert new File(results[0], "cogapsResult.rds").length() > 0
+                assert new groovy.json.JsonSlurper().parse(new File(results[0], "params.yml")).npatterns == 3
+            }
+        }
+    }
+
+    test("Runs h5ad and RDS inputs without MTX conversion") {
+        when {
+            params {
+                input = "${projectDir}/tests/nextflow"
+                outdir = "output"
+                npatterns = "3"
+                niterations = 20
+                min_nnz_in_rows = 0
+                min_nnz_in_cols = 0
+                n_top_genes = 100
+                convert_to_mtx = false
+                max_memory = "8.GB"
+                max_cpus = 2
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert workflow.trace.succeeded().size() == 5
+            for (id in ["gist-h5ad", "gist-rds"]) {
+                def dir = new File("${outputDir}/${id}")
+                assert new File(dir, "dgCMatrix.rds").length() > 0
+                assert !new File(dir, "data.mtx").exists()
+                assert !new File(dir, "genes.txt").exists()
+                assert !new File(dir, "barcodes.txt").exists()
+                def results = dir.listFiles().findAll { it.isDirectory() && new File(it, "cogapsResult.rds").isFile() }
+                assert results.size() == 1
+                assert new File(results[0], "cogapsResult.rds").length() > 0
+                assert new groovy.json.JsonSlurper().parse(new File(results[0], "params.yml")).npatterns == 3
+            }
+        }
+    }
+}

@@ -31,3 +31,7 @@ src/Makevars
 
 # ignore checkpoint files
 *.out
+
+# nf-test working files
+.nf-test/
+.nf-test.log
