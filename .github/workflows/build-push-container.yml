@@ -9,7 +9,6 @@ name: build-push-container
 #     master branch also gets the `master` tag
 #   - direct `workflow_dispatch`: push sha tag; master branch also gets the `master` tag
 #   - fork PRs: build only (no push; secrets unavailable)
-# Saves the resolved image reference as an artifact for the downstream nextflow-test workflow.
 on:
   workflow_run:
     workflows: ['r-build-check']
@@ -94,28 +93,9 @@ jobs:
             type=raw,value=master,enable=${{ steps.context.outputs.is_master_push == 'true' }}
 
       - name: Build and push Docker image
-        id: push
         uses: docker/build-push-action@f2a1d5e99d037542a71f64918e516c093c6f3fc4
         with:
           context: .
           push: ${{ steps.context.outputs.can_push == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-
-      # Save the precise image reference for the downstream nextflow-test workflow.
-      # Trusted runs: use the exact sha-tagged image that was just pushed.
-      # Untrusted (fork PRs): fall back to the existing `master` image.
-      - name: Save image reference artifact
-        run: |
-          if [ "${{ steps.context.outputs.can_push }}" = "true" ]; then
-            echo "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:sha-${{ steps.context.outputs.short_sha }}" > image-ref.txt
-          else
-            echo "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:master" > image-ref.txt
-          fi
-          echo "Image reference: $(cat image-ref.txt)"
-
-      - name: Upload image reference artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: image-ref
-          path: image-ref.txt
