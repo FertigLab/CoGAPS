@@ -1,10 +1,12 @@
-
 {
   "niterations": "$.dataset.params.niterations",
   "n_top_genes": "$.dataset.params.n_top_genes",
+  "min_nnz_in_rows": "$.dataset.params.min_nnz_in_rows",
+  "min_nnz_in_cols": "$.dataset.params.min_nnz_in_cols",
+  "convert_to_mtx": "$.dataset.params.convert_to_mtx",
   "distributed": "$.dataset.params.distributed",
   "nsets": "$.dataset.params.nsets",
   "outdir": "$.dataset.dataPath",
-  "input": "$.inputs.[*].dataPath",
+  "input": "$.structuredInputs.samplesheet.path",
   "npatterns": "$.dataset.params.npatterns"
 }

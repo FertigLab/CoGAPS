@@ -39,7 +39,7 @@ process COGAPS {
       };
       #avoid errors with distributed params
       dist_param <- NULL;
-      if(!("$cparams.distributed"=="null")){
+      if(!("$cparams.distributed" %in% c("null", "none", ""))){
         dist_param <- "$cparams.distributed"};
       params <- CogapsParams(seed=$cparams.seed,
                              nIterations = $cparams.niterations,
@@ -357,12 +357,33 @@ workflow {
   if (!(convertToMtx in ['true', 'false']))
     error "convert_to_mtx must be true or false"
 
-  //example channel with data folders, for example
-  ch_adata = channel.fromPath("${params.input}/**.h5ad")
-    .map {it -> tuple([id:it.getName().replace('.', '-')], it)}
+  // input is either a samplesheet (CSV with columns sample,file) or a folder
+  // that is searched for .h5ad and .rds files
+  if (params.input.toString().toLowerCase().endsWith('.csv')) {
+    ch_samples = channel.fromPath(params.input, checkIfExists: true)
+      .splitCsv(header: true)
+      .map { row ->
+        if (!row.sample?.trim() || !row.file?.trim())
+          error "Samplesheet rows need both 'sample' and 'file': ${row}"
+        def f = file(row.file.trim(), checkIfExists: true)
+        def name = f.getName().toLowerCase()
+        if (!(name.endsWith('.h5ad') || name.endsWith('.rds')))
+          error "Unsupported input for sample '${row.sample}': ${f} (expected .h5ad or .rds)"
+        tuple([id: row.sample.trim()], f)
+      }
+      .branch { meta, f ->
+        h5ad: f.getName().toLowerCase().endsWith('.h5ad')
+        rds:  true
+      }
+    ch_adata = ch_samples.h5ad
+    ch_rds   = ch_samples.rds
+  } else {
+    ch_adata = channel.fromPath("${params.input}/**.h5ad")
+      .map {it -> tuple([id:it.getName().replace('.', '-')], it)}
 
-  ch_rds = channel.fromPath("${params.input}/**.rds")
-    .map {it -> tuple([id:it.getName().replace('.', '-')], it)}
+    ch_rds = channel.fromPath("${params.input}/**.rds")
+      .map {it -> tuple([id:it.getName().replace('.', '-')], it)}
+  }
 
   //make a channel with desired pattern number
   def patterns = params.npatterns.split(',').collect {it -> it.toInteger() }
