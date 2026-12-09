@@ -1,0 +1,35 @@
+name: nf-test
+
+on:
+  push:
+    branches: [master, nextflow]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Nextflow
+        run: |
+          wget -qO- https://get.nextflow.io | bash
+          sudo mv nextflow /usr/local/bin/
+      - name: Install nf-test
+        run: |
+          wget -qO- https://get.nf-test.com | bash
+          sudo mv nf-test /usr/local/bin/
+      - name: Run nf-test
+        run: nf-test test --ci
+      - name: Compare pipeline results with and without MTX conversion
+        run: bash tests/nextflow/test_equivalence.sh "$RUNNER_TEMP/cogaps-equivalence"

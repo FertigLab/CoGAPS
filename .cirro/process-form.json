@@ -2,6 +2,12 @@
   "form": {
     "type": "object",
     "properties": {
+      "input": {
+        "title": "Samples",
+        "description": "One row per sample: a name and an .h5ad or .rds expression matrix (genes x cells for .rds)",
+        "type": "string",
+        "schema": "samplesheet"
+      },
       "npatterns": {
         "title": "npatterns",
         "description": "number of patterns to find e.g 5 or 5,6,7",
@@ -18,6 +24,26 @@
         "description": "number of top genes (by var) to use",
         "type": "integer",
         "default": 1000
+      },
+      "min_nnz_in_rows": {
+        "title": "min_nnz_in_rows",
+        "description": "drop genes (rows) with fewer than this many non-zero entries",
+        "type": "integer",
+        "minimum": 0,
+        "default": 50
+      },
+      "min_nnz_in_cols": {
+        "title": "min_nnz_in_cols",
+        "description": "drop cells (columns) with fewer than this many non-zero entries",
+        "type": "integer",
+        "minimum": 0,
+        "default": 50
+      },
+      "convert_to_mtx": {
+        "title": "convert_to_mtx",
+        "description": "convert input to Matrix Market before CoGAPS (faster, uses less memory)",
+        "type": "boolean",
+        "default": true
       },
       "distributed": {
         "title": "distributed",
@@ -36,7 +62,35 @@
         "default": 4
       }
     },
-    "required": []
+    "required": ["input"]
+  },
+  "structuredInputs": {
+    "samplesheet": {
+      "fileFormat": "CSV",
+      "schema": {
+        "title": "Samples",
+        "description": "One row per sample to run CoGAPS on",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "sample": {
+              "type": "string",
+              "title": "Sample",
+              "pattern": "^[A-Za-z0-9._-]+$",
+              "errorMessage": "Use letters, digits, '.', '_' or '-' only"
+            },
+            "file": {
+              "type": "string",
+              "title": "Expression matrix (.h5ad or .rds)",
+              "format": "file-path",
+              "pattern": "^\\S+\\.(h5ad|rds)$"
+            }
+          },
+          "required": ["sample", "file"]
+        }
+      }
+    }
   },
   "ui": {}
 }
