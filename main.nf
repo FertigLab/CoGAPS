@@ -144,7 +144,8 @@ process COGAPS_RDS2MTX {
           if (start > end)
               next
           idx <- seq.int(start, end)
-          values <- gsub("e+", "e", sprintf("%.17g", data@x[idx]), fixed=TRUE)
+          values <- format(data@x[idx], scientific=FALSE, digits=17,
+              trim=TRUE, decimal.mark=".")
           writeLines(sprintf("%d %d %s", data@i[idx] + 1L, col, values), output)
       }
   }
@@ -369,7 +370,16 @@ workflow {
         def name = f.getName().toLowerCase()
         if (!(name.endsWith('.h5ad') || name.endsWith('.rds')))
           error "Unsupported input for sample '${row.sample}': ${f} (expected .h5ad or .rds)"
-        tuple([id: row.sample.trim()], f)
+        def sampleId = row.sample.trim()
+        if (!(sampleId ==~ /[A-Za-z0-9._-]+/) || (sampleId in ['.', '..']) || sampleId.startsWith('-'))
+          error "Invalid sample name '${sampleId}': use letters, digits, '.', '_' or '-'; no leading '-' or standalone '.'/'..'"
+        tuple([id: sampleId], f)
+      }
+      .groupTuple()
+      .map { meta, files ->
+        if (files.size() != 1)
+          error "Duplicate sample name in samplesheet: ${meta.id}"
+        tuple(meta, files[0])
       }
       .branch { meta, f ->
         h5ad: f.getName().toLowerCase().endsWith('.h5ad')
