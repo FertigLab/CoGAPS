@@ -73,7 +73,7 @@ process COGAPS {
         R: \$(Rscript -e 'print(packageVersion("base"))' | awk '{print \$2}')
   END_VERSIONS
 
-  echo '${all_params}' > "${prefix}/params.yml"
+  echo "${all_params}" > "${prefix}/params.yml"
   """
 
   stub:

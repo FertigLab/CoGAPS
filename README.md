@@ -53,35 +53,4 @@ Supported CLI params and their defaults are:
     asynchronous_updates = 0
     container = 'ghcr.io/fertiglab/cogaps:master'
 
-The `--container` parameter controls which CoGAPS Docker image is used for the `COGAPS`, `COGAPS_PREPROCESS`, and `COGAPS_RDS2MTX` processes. Override it to pin a specific version, e.g. `--container ghcr.io/fertiglab/cogaps:sha-abc1234`.
-
-By default the preprocessed matrix is converted to `data.mtx`, with ordered
-gene and cell names in `genes.txt` and `barcodes.txt` (one name per line), and
-its path is passed to CoGAPS. Missing names are generated as `Gene_1`, ... or
-`Sample_1`, ...; names containing line breaks or NA are not supported. Use
-`--convert_to_mtx false` to skip conversion and use the original RDS route,
-which converts the preprocessed matrix to a dense R matrix. Pipeline inputs
-remain `.h5ad` and `.rds`; `.mtx` is an intermediate format.
-
-MTX input does not enable sparse optimization: set `--sparse 1` separately
-when appropriate. Conversion adds its own time and memory costs, and
-distributed workers may read the file multiple times. The converter requires
-finite, non-negative numeric values. Matrix Market is a text format, so
-identical results are not guaranteed for every dataset.
-
-To run the RDS-to-MTX integration and seeded-equivalence tests locally, install
-CoGAPS, Matrix, testthat and Nextflow, then run from the repository root:
-
-```
-Rscript -e 'testthat::test_file("tests/nextflow/test_mtx_workflow.R", stop_on_failure=TRUE)'
-```
-
-To run the end-to-end GIST pipeline tests with Docker, install nf-test and run
-`nf-test test --ci`. The Docker profile, including the nf-test GitHub action,
-uses the default `ghcr.io/fertiglab/cogaps:master` image; it does not build the
-current checkout's CoGAPS package. Use `nf-test test --ci --profile test_local`
-to run with locally installed R dependencies instead of containers.
-To compare complete pipeline results between the RDS and MTX routes using the
-same Docker image, run `bash tests/nextflow/test_equivalence.sh <empty-output-directory>`.
-This compares result matrices, their names, and sampler diagnostics for both
-GIST fixtures; timing and input-path metadata are excluded.
+The `--container` parameter controls which CoGAPS Docker image is used for the `COGAPS` and `COGAPS_PREPROCESS` processes. Override it to pin a specific version, e.g. `--container ghcr.io/fertiglab/cogaps:sha-abc1234`.
